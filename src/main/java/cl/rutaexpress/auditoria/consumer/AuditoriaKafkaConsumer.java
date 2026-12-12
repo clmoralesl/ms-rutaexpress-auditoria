@@ -1,6 +1,7 @@
 package cl.rutaexpress.auditoria.consumer;
 
 import cl.rutaexpress.auditoria.dto.EventoEnvioKafkaDTO;
+import cl.rutaexpress.auditoria.producer.PublicadorTimelineAuditoria;
 import cl.rutaexpress.auditoria.service.AuditoriaService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -14,9 +15,11 @@ public class AuditoriaKafkaConsumer {
     private static final Logger log = LoggerFactory.getLogger(AuditoriaKafkaConsumer.class);
 
     private final AuditoriaService auditoriaService;
+    private final PublicadorTimelineAuditoria publicadorTimeline;
 
-    public AuditoriaKafkaConsumer(AuditoriaService auditoriaService) {
+    public AuditoriaKafkaConsumer(AuditoriaService auditoriaService, PublicadorTimelineAuditoria publicadorTimeline) {
         this.auditoriaService = auditoriaService;
+        this.publicadorTimeline = publicadorTimeline;
     }
 
     @KafkaListener(
@@ -37,11 +40,7 @@ public class AuditoriaKafkaConsumer {
         log.info("Evento recibido desde Kafka [topico={}, particion={}, offset={}, clave={}, envioId={}, estadoNuevo={}]",
                 record.topic(), particion, offset, clave, evento.envioId(), evento.estadoNuevo());
 
-        try {
-            auditoriaService.registrarEvento(evento);
-        } catch (Exception ex) {
-            log.error("Fallo inesperado al persistir evento de auditoria [eventoId={}, envioId={}]: {}",
-                    evento.eventoId(), evento.envioId(), ex.getMessage(), ex);
-        }
+        auditoriaService.registrarEventoNuevo(evento)
+                .ifPresent(historial -> publicadorTimeline.publicar(historial, record));
     }
 }
