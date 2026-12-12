@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 @Service
@@ -43,8 +44,17 @@ public class AuditoriaService {
     @Transactional
     public HistorialAuditoria registrarEvento(EventoEnvioKafkaDTO dto) {
         if (dto == null) {
-            log.warn("Se recibio un DTO de evento de auditoria nulo. Se omite registro.");
             return null;
+        }
+        return registrarEventoNuevo(dto).orElseGet(() -> dto.eventoId() == null ? null
+                : repository.findByEventoId(dto.eventoId().toString()).orElse(null));
+    }
+
+    @Transactional
+    public Optional<HistorialAuditoria> registrarEventoNuevo(EventoEnvioKafkaDTO dto) {
+        if (dto == null) {
+            log.warn("Se recibio un DTO de evento de auditoria nulo. Se omite registro.");
+            return Optional.empty();
         }
 
         String eventoIdStr = dto.eventoId() != null ? dto.eventoId().toString() : null;
@@ -53,7 +63,7 @@ public class AuditoriaService {
         if (eventoIdStr != null && repository.existsByEventoId(eventoIdStr)) {
             log.info("Evento ya procesado previamente en auditoria [eventoId={}, envioId={}]. Se descarta por idempotencia.",
                     eventoIdStr, dto.envioId());
-            return repository.findByEventoId(eventoIdStr).orElse(null);
+            return Optional.empty();
         }
 
         detectarInconsistencias(dto, eventoIdStr);
@@ -84,7 +94,7 @@ public class AuditoriaService {
         log.info("Evento de auditoria registrado inmutablemente [id={}, eventoId={}, envioId={}, estadoNuevo={}]",
                 guardado.getId(), guardado.getEventoId(), guardado.getEnvioId(), guardado.getEstadoNuevo());
 
-        return guardado;
+        return Optional.of(guardado);
     }
 
     private void detectarInconsistencias(EventoEnvioKafkaDTO dto, String eventoId) {
